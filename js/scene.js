@@ -165,6 +165,17 @@ void main(){
   col += uGlowB * gb * gb * 0.38 * uGlow;
   float vig = smoothstep(1.25, 0.25, length(p * vec2(0.85, 1.0)));
   col *= mix(0.55, 1.0, vig);
+  gl_FragColor = vec4(col, 1.0);
+}`;
+// The sky is drawn small (see SKY_DIV) and stretched over the screen here,
+// with a pixel fine dither so the dark gradients don't band.
+const SKY_BLIT_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D uMap; uniform float uTime;
+varying vec2 vUv;
+float h21(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+void main(){
+  vec3 col = texture2D(uMap, vUv).rgb;
   col += (h21(gl_FragCoord.xy + fract(uTime)) - 0.5) / 255.0 * 2.0;
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -695,25 +706,57 @@ function coverTexture(p, i, n) {
 export function createScene({ canvas, projects, tier = "high" }) {
   const high = tier === "high";
   const STAGE = stageFor(projects.length);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: high, alpha: false, powerPreference: "high-performance" });
+
+  // Resolution. The GPU's work grows with the canvas's pixel count, so on big
+  // or high density screens the 3D is drawn at a lower pixel ratio, keeping
+  // it to about PIXEL_BUDGET pixels (the text is HTML, so it stays sharp).
+  // setDpr lowers it further if frames still run slow.
+  const maxDpr = high ? 1.75 : 1.5, minDpr = 0.75;
+  const PIXEL_BUDGET = high ? 3.2e6 : 1.4e6;
+  let dprCap = maxDpr;
+  const pickDpr = (w, h) => {
+    const device = window.devicePixelRatio || 1;
+    const budget = Math.max(1, Math.sqrt(PIXEL_BUDGET / Math.max(1, w * h)));
+    return Math.max(Math.min(minDpr, device), Math.min(device, maxDpr, budget, dprCap));
+  };
+  let dpr = pickDpr(window.innerWidth, window.innerHeight);
+  // Multisampling smooths the edges of the core and the thin orbit rings, but
+  // costs four samples per pixel, which laptop graphics feel most. So it's
+  // only used on small canvases (up to about 1440 by 900 pixels).
+  const msaa = high && dpr * dpr * window.innerWidth * window.innerHeight <= 1.6e6;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: msaa, alpha: false, powerPreference: "high-performance" });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.setClearColor(new THREE.Color(...PAL.ink), 1);
-
-  const maxDpr = high ? 1.75 : 1.5;
-  let dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 320);
   const v3 = (a) => new THREE.Vector3(...a);
   const u = (v) => ({ value: v });
 
-  /* ---------- sky ---------- */
-  const sky = new THREE.Mesh(
-    new THREE.PlaneGeometry(2, 2),
-    new THREE.ShaderMaterial({
-      vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, depthTest: false, depthWrite: false,
-      uniforms: { uRes: u(new THREE.Vector2(1, 1)), uTime: u(0), uT: u(0), uBase: u(v3(PAL.ink)), uGlowA: u(v3(PAL.violet)), uGlowB: u(v3(PAL.accent)), uGlow: u(1) },
-    })
-  );
+  /* ---------- sky ----------
+     The sky is soft, slow moving noise, which is costly per pixel but has no
+     fine detail. So it's drawn into a small image, SKY_DIV times smaller each
+     way than the canvas, and stretched over the screen: it looks the same at
+     a sixteenth of the cost (it used to be close to half the GPU's work). */
+  const SKY_DIV = 4;
+  const skyScene = new THREE.Scene();
+  const skyFloat = renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float");
+  const skyRT = new THREE.WebGLRenderTarget(1, 1, {
+    type: skyFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+    depthBuffer: false, stencilBuffer: false, generateMipmaps: false,
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+  });
+  const skyGeo = new THREE.PlaneGeometry(2, 2);
+  const skyMat = new THREE.ShaderMaterial({
+    vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, depthTest: false, depthWrite: false,
+    uniforms: { uRes: u(new THREE.Vector2(1, 1)), uTime: u(0), uT: u(0), uBase: u(v3(PAL.ink)), uGlowA: u(v3(PAL.violet)), uGlowB: u(v3(PAL.accent)), uGlow: u(1) },
+  });
+  const skyDraw = new THREE.Mesh(skyGeo, skyMat);
+  skyDraw.frustumCulled = false;
+  skyScene.add(skyDraw);
+  const sky = new THREE.Mesh(skyGeo, new THREE.ShaderMaterial({
+    vertexShader: SKY_VERT, fragmentShader: SKY_BLIT_FRAG, depthTest: false, depthWrite: false,
+    uniforms: { uMap: u(skyRT.texture), uTime: u(0) },
+  }));
   sky.frustumCulled = false;
   sky.renderOrder = -10;
   scene.add(sky);
@@ -791,7 +834,8 @@ export function createScene({ canvas, projects, tier = "high" }) {
   ];
   for (const d of ringDefs) {
     const m = new THREE.Mesh(
-      new THREE.TorusGeometry(d.r, high ? 0.0055 : 0.008, 6, 320),
+      // without multisampling a hairline ring breaks up at low pixel ratios, so it's a touch thicker there
+      new THREE.TorusGeometry(d.r, high && (msaa || dpr >= 1.3) ? 0.0055 : 0.008, 6, 320),
       new THREE.ShaderMaterial({
         vertexShader: RING_VERT, fragmentShader: RING_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         uniforms: { uTime: u(0), uOpacity: u(1), uSpeed: u(d.speed), uColor: u(v3(d.color)), uHot: u(v3(d.hot)) },
@@ -855,26 +899,49 @@ export function createScene({ canvas, projects, tier = "high" }) {
   });
   const maxTex = renderer.capabilities.maxTextureSize;
 
+  // Screenshots are decoded off the main thread (createImageBitmap) and sent
+  // to the GPU one per frame as soon as they arrive (see update), instead of
+  // each one stalling a frame the first time its screen comes into view.
+  const uploads = [];
+  const upload = (tex, done) => uploads.push([tex, done]);
+  const canBitmap = typeof createImageBitmap === "function";
+  const fetchBlob = (src) => fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject(r.status)));
+
   // posters load straight away (they are small); full length captures only on demand
   const loader = new THREE.TextureLoader();
+  const posterReady = (m, tex, flipV) => {
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    upload(tex, () => {
+      const ud = m.userData, uni = m.material.uniforms;
+      ud.poster = tex;
+      ud.posterFlipV = flipV;
+      if (ud.fullState !== 2) { uni.uTex.value = tex; uni.uWin.value = 1; uni.uFlipV.value = flipV; }
+    });
+  };
   screens.forEach((m) => {
     const src = m.userData.project.poster;
     if (!src) return;
-    loader.load(src, (tex) => {
-      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-      tex.minFilter = THREE.LinearMipmapLinearFilter;
-      if (m.userData.fullState !== 2) { m.material.uniforms.uTex.value = tex; m.material.uniforms.uWin.value = 1; m.material.uniforms.uFlipV.value = 0; }
-      m.userData.poster = tex;
-    });
+    const viaLoader = () => loader.load(src, (tex) => posterReady(m, tex, 0));
+    if (!canBitmap) { viaLoader(); return; }
+    fetchBlob(src)
+      .then((b) => createImageBitmap(b))
+      .then((bmp) => {
+        // an ImageBitmap isn't flipped on upload; the screen shader flips it instead (uFlipV)
+        const tex = new THREE.Texture(bmp);
+        tex.flipY = false;
+        tex.needsUpdate = true;
+        posterReady(m, tex, 1);
+      })
+      .catch(viaLoader);
   });
-  const canFull = high && typeof createImageBitmap === "function";
+  const canFull = high && canBitmap;
   const loadFull = (m) => {
     const ud = m.userData;
     const src = ud.project.full;
     if (!canFull || !src || ud.fullState) return;
     ud.fullState = 1;
-    fetch(src)
-      .then((r) => (r.ok ? r.blob() : Promise.reject(r.status)))
+    fetchBlob(src)
       .then((b) => createImageBitmap(b).then((probe) => {
         const w = Math.min(1024, probe.width), h = Math.min(maxTex, Math.round((probe.height * w) / probe.width));
         probe.close && probe.close();
@@ -886,13 +953,15 @@ export function createScene({ canvas, projects, tier = "high" }) {
         tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         tex.minFilter = THREE.LinearMipmapLinearFilter;
         tex.needsUpdate = true;
-        ud.full = tex;
-        ud.fullState = 2;
-        ud.fullAspect = bmp.height / bmp.width;
-        const uni = m.material.uniforms;
-        uni.uTex.value = tex;
-        uni.uFlipV.value = 1;
-        uni.uWin.value = Math.min(1, (SH / SW) / ud.fullAspect);
+        upload(tex, () => {
+          ud.full = tex;
+          ud.fullState = 2;
+          ud.fullAspect = bmp.height / bmp.width;
+          const uni = m.material.uniforms;
+          uni.uTex.value = tex;
+          uni.uFlipV.value = 1;
+          uni.uWin.value = Math.min(1, (SH / SW) / ud.fullAspect);
+        });
       })
       .catch(() => { ud.fullState = 3; });
   };
@@ -900,7 +969,7 @@ export function createScene({ canvas, projects, tier = "high" }) {
     const ud = m.userData;
     if (ud.fullState !== 2) return;
     const uni = m.material.uniforms;
-    if (ud.poster) { uni.uTex.value = ud.poster; uni.uWin.value = 1; uni.uFlipV.value = 0; }
+    if (ud.poster) { uni.uTex.value = ud.poster; uni.uWin.value = 1; uni.uFlipV.value = ud.posterFlipV; }
     else return; // keep the full capture rather than fall back to the generated cover
     ud.full.dispose();
     ud.full.image.close && ud.full.image.close();
@@ -1075,14 +1144,16 @@ export function createScene({ canvas, projects, tier = "high" }) {
   let W = 1, H = 1;
   function resize() {
     const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
-    if (Math.abs(w - W) < 1 && Math.abs(h - H) < 1 && tracks) return;
-    W = w; H = h;
+    const d = pickDpr(w, h);
+    if (Math.abs(w - W) < 1 && Math.abs(h - H) < 1 && Math.abs(d - dpr) < 0.01 && tracks) return;
+    W = w; H = h; dpr = d;
     renderer.setPixelRatio(dpr);
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     build(camera.aspect);
     camera.updateProjectionMatrix();
-    sky.material.uniforms.uRes.value.set(W * dpr, H * dpr);
+    skyMat.uniforms.uRes.value.set(W * dpr, H * dpr);
+    skyRT.setSize(Math.max(1, Math.ceil((W * dpr) / SKY_DIV)), Math.max(1, Math.ceil((H * dpr) / SKY_DIV)));
     pMat.uniforms.uDpr.value = dpr;
     stars.material.uniforms.uDpr.value = dpr;
     screens.forEach((m, i) => {
@@ -1091,10 +1162,9 @@ export function createScene({ canvas, projects, tier = "high" }) {
       m.rotation.set(0, s.rotY, 0);
     });
   }
+  // the page calls this to draw fewer pixels when frames run slow
   function setDpr(v) {
-    if (Math.abs(v - dpr) < 0.01) return;
-    dpr = v;
-    W = H = 0;
+    dprCap = Math.max(minDpr, v);
     resize();
   }
 
@@ -1107,6 +1177,13 @@ export function createScene({ canvas, projects, tier = "high" }) {
   function update(T, time, dt, vel) {
     const tr = tracks;
     const U = pMat.uniforms;
+
+    // at most one screenshot goes to the GPU per frame
+    if (uploads.length) {
+      const [tex, done] = uploads.shift();
+      renderer.initTexture(tex);
+      done();
+    }
 
     // camera
     tr.cam.at(T, camPos);
@@ -1123,9 +1200,10 @@ export function createScene({ canvas, projects, tier = "high" }) {
     camera.updateMatrixWorld();
 
     // sky
-    const SU = sky.material.uniforms;
+    const SU = skyMat.uniforms;
     SU.uTime.value = time; SU.uT.value = T;
     tr.skyA.at(T, SU.uGlowA.value); tr.skyB.at(T, SU.uGlowB.value); SU.uGlow.value = tr.glow.at(T);
+    sky.material.uniforms.uTime.value = time;
     stars.material.uniforms.uTime.value = time;
 
     // morph
@@ -1204,6 +1282,9 @@ export function createScene({ canvas, projects, tier = "high" }) {
       else if (Math.abs(T - tc) > hw * 4.5) dropFull(m);
     }
 
+    renderer.setRenderTarget(skyRT);
+    renderer.render(skyScene, camera);
+    renderer.setRenderTarget(null);
     renderer.render(scene, camera);
   }
 
@@ -1232,10 +1313,11 @@ export function createScene({ canvas, projects, tier = "high" }) {
   resize();
   // compile every shader up front so nothing hitches mid scroll
   renderer.compile(scene, camera);
+  renderer.compile(skyScene, camera);
 
   return {
     update, resize, setDpr, pick, setPointer, setWorkClear, projectStage,
-    get dpr() { return dpr; }, maxDpr,
+    get dpr() { return dpr; }, maxDpr, minDpr,
     get layout() { return L; },
   };
 }

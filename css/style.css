@@ -97,8 +97,10 @@ main:focus { outline: none; }
 .is-ready .stage { opacity: 1; }
 .fx { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
 .fx__vignette { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(6, 6, 8, 0.55) 100%); }
+/* just big enough to cover the screen while it jitters (3% of its own size);
+   it used to be four screens' worth of GPU memory */
 .fx__grain {
-  position: absolute; inset: -50%;
+  position: absolute; inset: -10%;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
   opacity: 0.07;
   animation: grain 0.9s steps(4) infinite;
@@ -119,8 +121,11 @@ main:focus { outline: none; }
 .nav > * { pointer-events: auto; }
 .nav__logo { font-weight: 800; letter-spacing: -0.04em; font-size: 1.05rem; justify-self: start; }
 .nav__status { display: inline-flex; align-items: center; gap: 0.7em; color: var(--bone-dim); }
-.pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 0 rgba(255, 77, 31, 0.6); animation: pulse 2s infinite; }
-@keyframes pulse { 70% { box-shadow: 0 0 0 9px rgba(255, 77, 31, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 77, 31, 0); } }
+/* the ring grows and fades with transform and opacity, which the browser animates
+   without repainting (an animated box-shadow repainted the nav every frame) */
+.pulse { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: rgba(255, 77, 31, 0.6); animation: pulse 2s infinite; }
+@keyframes pulse { 0% { transform: scale(1); opacity: 1; } 70%, 100% { transform: scale(3.6); opacity: 0; } }
 .nav__end { justify-self: end; display: flex; align-items: center; gap: clamp(0.9rem, 2vw, 2rem); }
 .nav__links { display: flex; align-items: center; gap: clamp(0.9rem, 2vw, 2rem); }
 .motion { display: inline-flex; align-items: center; gap: 0.6em; min-height: 32px; padding: 4px 0; color: var(--bone); font: inherit; text-transform: inherit; letter-spacing: inherit; }
@@ -169,7 +174,8 @@ main:focus { outline: none; }
 .hud__seek { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .hud__bar:focus-within { outline: 2px solid var(--bone); outline-offset: 4px; }
 .hud__bar::before { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: var(--line); border-radius: 2px; }
-.hud__fill { position: absolute; left: 0; height: 2px; width: 100%; background: var(--bone); border-radius: 2px; transform-origin: left; transform: scaleX(var(--progress, 0)); }
+/* its own layer, so moving it each frame doesn't repaint the timeline */
+.hud__fill { position: absolute; left: 0; height: 2px; width: 100%; background: var(--bone); border-radius: 2px; transform-origin: left; transform: scaleX(var(--progress, 0)); will-change: transform; }
 .hud__tick { position: absolute; top: 50%; width: 2px; height: 8px; margin-top: -4px; background: var(--ink); border-left: 1px solid rgba(241, 237, 230, 0.35); }
 .hud__time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hud__time [data-hud-time] { color: var(--bone); }
@@ -528,7 +534,7 @@ main { position: relative; z-index: 2; }
 }
 .static .stage, .static .hud, .static .dial-label, .static .work__index, .static .fx__grain, .static .hero__cta { display: none; }
 html.static { scroll-padding-top: calc(var(--nav-h) + 1rem); }
-.static .pulse { animation: none; }
+.static .pulse::after { animation: none; opacity: 0; }
 .static .proj:not(.is-active) .proj__link { opacity: 1; }
 .static .step h3 { color: var(--bone); }
 .static .contact::before, .static .proj__link::before { display: none; }
