@@ -335,7 +335,7 @@ async function startFilm() {
   });
 
   // the timeline is a range input: drag it, click it, or use the arrow keys
-  let seeking = false, lastSeek = -1, lastSeekText = "";
+  let seeking = false, lastSeek = -1, lastSeekText = "", lastFill = "", lastTime = "";
   hud.seek.addEventListener("pointerdown", () => (seeking = true));
   window.addEventListener("pointerup", () => (seeking = false));
   hud.seek.addEventListener("input", () => {
@@ -547,7 +547,8 @@ async function startFilm() {
   let last = performance.now(), time = 0;
   let Ts = 0, lastY = 0, vel = 0;
   // adaptive resolution: if frames are slow, render fewer pixels
-  let slowFrames = 0, frames = 0, cooldown = 2.5;
+  const frameTimes = [];
+  let cooldown = 2;
 
   function frame(now) {
     if (!running) return;
@@ -614,25 +615,30 @@ async function startFilm() {
       hud.name.textContent = chapters[k].dataset.chapter;
       navLinks.forEach((a) => a.classList.toggle("is-current", a.getAttribute("href") === `#${chapters[k].id}`));
     }
+    // (each DOM write below only happens when its value actually changes)
     const prog = y / maxScroll;
-    hud.fill.style.setProperty("--progress", prog.toFixed(4));
+    const fill = prog.toFixed(4);
+    if (fill !== lastFill) { hud.fill.style.setProperty("--progress", fill); lastFill = fill; }
     const t = fmtTime(prog * DURATION);
-    hud.time.textContent = t;
+    if (t !== lastTime) { hud.time.textContent = t; lastTime = t; }
     if (!seeking) {
-      const sv = Math.round(prog * 1000);
+      const sv = Math.round(prog * 100) * 10; // the slider moves in steps of 10
       if (sv !== lastSeek) { hud.seek.value = sv; lastSeek = sv; }
     }
     const seekText = `${chapters[k].dataset.chapter}, ${t} of ${fmtTime(DURATION)}`;
     if (seekText !== lastSeekText) { hud.seek.setAttribute("aria-valuetext", seekText); lastSeekText = seekText; }
 
-    // adaptive resolution
+    // adaptive resolution: every 45 frames look at the typical (median) frame
+    // time, so a one off hitch doesn't count. While frames run slower than
+    // about 50 a second, step the 3D down to 80% of its pixel ratio.
     cooldown -= dt;
     if (cooldown < 0) {
-      frames++;
-      if (dt > 1 / 38) slowFrames++;
-      if (frames >= 90) {
-        if (slowFrames > 45 && scene.dpr > 1) { scene.setDpr(Math.max(1, scene.dpr - 0.25)); cooldown = 3; }
-        frames = slowFrames = 0;
+      frameTimes.push(dt);
+      if (frameTimes.length >= 45) {
+        frameTimes.sort((a, b) => a - b);
+        const typical = frameTimes[frameTimes.length >> 1];
+        frameTimes.length = 0;
+        if (typical > 1 / 50 && scene.dpr > scene.minDpr + 0.01) { scene.setDpr(scene.dpr * 0.8); cooldown = 1; }
       }
     }
 
@@ -656,6 +662,8 @@ async function startFilm() {
       last = performance.now();
       lastP.fill(-1);
       state.chapter = -1;
+      frameTimes.length = 0;
+      cooldown = 2;
       running = true;
       scene.update(Ts, time, 0.016, 0);
       updateUI(Ts);
