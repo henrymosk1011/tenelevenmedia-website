@@ -153,21 +153,32 @@ The site is static, so any of these work:
 - **GitHub Pages:** go to Settings → Pages → Deploy from branch → `main` / root. The `.nojekyll` file is already there, and the `CNAME` file sets the custom domain to `www.tenelevenmedia.com`.
 - **Netlify / Vercel / Cloudflare Pages:** import the repo with no build command and `/` as the output folder.
 
-### Custom domain (www.tenelevenmedia.com)
+### Custom domain and Cloudflare (www.tenelevenmedia.com)
 
-The domain is registered at Squarespace. Add the custom domain on the GitHub side first (the `CNAME` file on `main` does this), then in Squarespace → Domains → tenelevenmedia.com → DNS → DNS Settings → **Custom records**, point the web records at GitHub Pages:
+The domain is registered at Squarespace, but its DNS is hosted on **Cloudflare** (zone `tenelevenmedia.com`, Free plan), so visitors reach the site through Cloudflare, which sits in front of GitHub Pages. In Squarespace → Domains → tenelevenmedia.com → DNS → **Nameservers**, the domain uses custom nameservers:
 
-| Type | Name | Value |
-| --- | --- | --- |
-| CNAME | `www` | `henrymosk1011.github.io` |
-| A | `@` | `185.199.108.153` |
-| A | `@` | `185.199.109.153` |
-| A | `@` | `185.199.110.153` |
-| A | `@` | `185.199.111.153` |
+- `kira.ns.cloudflare.com`
+- `viddy.ns.cloudflare.com`
 
-Leave the other records alone: the `MX`, `autodiscover` CNAME and SPF `TXT` records run the Microsoft 365 email, and the `googlehosted.com` CNAME is a Google verification record.
+**Edit DNS records in the Cloudflare dashboard, not Squarespace.** Once the nameservers point at Cloudflare, records in Squarespace are ignored.
 
-Then in GitHub → Settings → Pages, confirm the custom domain reads `www.tenelevenmedia.com`, wait for the DNS check to pass, and tick **Enforce HTTPS**. The bare `tenelevenmedia.com` redirects to `www` automatically.
+| Type | Name | Value | Proxy |
+| --- | --- | --- | --- |
+| A | `@` | `185.199.108.153` | Proxied |
+| A | `@` | `185.199.109.153` | Proxied |
+| A | `@` | `185.199.110.153` | Proxied |
+| A | `@` | `185.199.111.153` | Proxied |
+| CNAME | `www` | `henrymosk1011.github.io` | Proxied |
+| CNAME | `admin` | `90f10a1126c7f10e.vercel-dns-017.com` | DNS only |
+| CNAME | `autodiscover` | `autodiscover.outlook.com` | DNS only |
+| MX | `@` | `tenelevenmedia-com.mail.protection.outlook.com` (priority 0) | DNS only |
+| TXT | `@` | `v=spf1 include:spf.protection.outlook.com -all` | DNS only |
+
+- **Proxy:** only the website records are proxied (orange cloud). `admin` is the Vercel dashboard and stays DNS only, since Vercel issues its own certificate and doesn't want a proxy in front. The `MX`, `autodiscover` and SPF records run the Microsoft 365 email. New records should be DNS only unless they're for this website.
+- **SSL/TLS:** the encryption mode is **Automatic**: it starts on Full, and Cloudflare moves it to Full (strict) once it has checked GitHub's certificate. Never pick **Flexible**: GitHub Pages enforces HTTPS, so Flexible causes an endless redirect loop. Always Use HTTPS is on and the minimum TLS version is 1.2.
+- **GitHub:** Settings → Pages keeps the custom domain `www.tenelevenmedia.com` (the `CNAME` file on `main`) with **Enforce HTTPS** ticked. Its DNS check may show a warning because the records point at Cloudflare's addresses; the site keeps working. The bare `tenelevenmedia.com` redirects to `www`.
+- **Caching:** Cloudflare follows GitHub Pages' 10 minute `cache-control`, so changes (including portfolio syncs) show within about 10 minutes, as before. To show a change at once: Cloudflare → Caching → Configuration → Purge Everything.
+- **DNSSEC:** Cloudflare signs the zone (DNS → Settings → DNSSEC), and its DS record is entered at Squarespace → DNS → DNSSEC. If DNS ever moves to another host, remove the DS record at Squarespace first and wait a day before changing the nameservers, or the domain stops resolving.
 
 ## Customising
 
