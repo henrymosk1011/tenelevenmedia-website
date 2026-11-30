@@ -171,10 +171,11 @@ The domain is registered at Squarespace, but its DNS is hosted on **Cloudflare**
 | CNAME | `www` | `henrymosk1011.github.io` | Proxied |
 | CNAME | `admin` | `90f10a1126c7f10e.vercel-dns-017.com` | DNS only |
 | CNAME | `autodiscover` | `autodiscover.outlook.com` | DNS only |
+| CNAME | `tw2anempjciq` | `gv-hb7sxd7sx7agzf.dv.googlehosted.com` | DNS only |
 | MX | `@` | `tenelevenmedia-com.mail.protection.outlook.com` (priority 0) | DNS only |
 | TXT | `@` | `v=spf1 include:spf.protection.outlook.com -all` | DNS only |
 
-- **Proxy:** only the website records are proxied (orange cloud). `admin` is the Vercel dashboard and stays DNS only, since Vercel issues its own certificate and doesn't want a proxy in front. The `MX`, `autodiscover` and SPF records run the Microsoft 365 email. New records should be DNS only unless they're for this website.
+- **Proxy:** only the website records are proxied (orange cloud). `admin` is the Vercel dashboard and stays DNS only, since Vercel issues its own certificate and doesn't want a proxy in front. The `MX`, `autodiscover` and SPF records run the Microsoft 365 email. The `tw2anempjciq` CNAME is a Google verification record. New records should be DNS only unless they're for this website.
 - **SSL/TLS:** the encryption mode is **Automatic**: it starts on Full, and Cloudflare moves it to Full (strict) once it has checked GitHub's certificate. Never pick **Flexible**: GitHub Pages enforces HTTPS, so Flexible causes an endless redirect loop. Always Use HTTPS is on and the minimum TLS version is 1.2.
 - **GitHub:** Settings → Pages keeps the custom domain `www.tenelevenmedia.com` (the `CNAME` file on `main`) with **Enforce HTTPS** ticked. Its DNS check may show a warning because the records point at Cloudflare's addresses; the site keeps working. The bare `tenelevenmedia.com` redirects to `www`.
 - **Caching:** Cloudflare follows GitHub Pages' 10 minute `cache-control`, so changes (including portfolio syncs) show within about 10 minutes, as before. To show a change at once: Cloudflare → Caching → Configuration → Purge Everything.
