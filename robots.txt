@@ -1,0 +1,7 @@
+# /v1/, /next/ and /unsubscribe/ are kept out of search results by their own
+# noindex tag. Don't add Disallow lines for them: a blocked page can't be read,
+# so Google would never see its noindex.
+User-agent: *
+Allow: /
+
+Sitemap: https://www.tenelevenmedia.com/sitemap.xml

@@ -182,6 +182,12 @@ The domain is registered at Squarespace, but its DNS is hosted on **Cloudflare**
 - **Caching:** Cloudflare follows GitHub Pages' 10 minute `cache-control`, so changes (including portfolio syncs) show within about 10 minutes, as before. To show a change at once: Cloudflare → Caching → Configuration → Purge Everything.
 - **DNSSEC:** Cloudflare signs the zone (DNS → Settings → DNSSEC), and its DS record is entered at Squarespace → DNS → DNSSEC. If DNS ever moves to another host, remove the DS record at Squarespace first and wait a day before changing the nameservers, or the domain stops resolving.
 
+### Search engines
+
+- **`sitemap.xml`** lists the one public page, `https://www.tenelevenmedia.com/`. If the site ever gets more public pages, add a `<url>` for each. Submit it in Google Search Console → Sitemaps as `sitemap.xml`.
+- **`robots.txt`** allows everything and points to the sitemap. `/v1/`, `/next/` and `/unsubscribe/` stay out of search results through their own `noindex` tag. Don't add `Disallow` lines for them, because Google can't see the `noindex` on a page it isn't allowed to read.
+- **Cloudflare's managed robots.txt** is on for the zone. It adds a block of content signal comments to the top of the `robots.txt` served from this repo, so the live file is longer than the one here. Cloudflare caches `robots.txt` for about 4 hours, so an edit can take that long to show unless you purge the cache.
+
 ## Customising
 
 - **Colours:** the CSS variables at the top of `css/style.css` (`--ink`, `--bone`, `--accent`, `--violet`, `--accent-text`). The 3D colours are in `PAL` at the top of `js/scene.js`, and each chapter's particle and sky colours are keyframes in `build()`.
@@ -209,6 +215,8 @@ scripts/sync-portfolio.mjs  portfolio sync from the admin dashboard
 scripts/lock-v1.mjs   builds the password protected version 1
 assets/               favicon, project screenshots
 CNAME                 custom domain for GitHub Pages
+robots.txt            crawl rules and the sitemap's address
+sitemap.xml           the pages for search engines to index
 ```
 
 Three.js is MIT licensed. GSAP is used under the [GreenSock standard license](https://gsap.com/standard-license) (free, including for commercial sites).
