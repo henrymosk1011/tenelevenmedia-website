@@ -1,5 +1,5 @@
 {
-  "synced_at": "2026-11-27T10:24:15.208Z",
+  "synced_at": "2026-12-07T20:03:52.319Z",
   "items": [
     {
       "id": "075f977d-0888-46b2-8f82-3fccb04d34cd",
@@ -102,23 +102,23 @@
       "shot": true
     },
     {
-      "id": "b7e42dbb-2d34-4622-8ad1-259c36b2fc01",
-      "title": "The HummingBird Nest",
+      "id": "ab3a5c30-a1bb-40b3-96d5-380fdb0038e2",
+      "title": "The Hummingbird Nest",
       "url": "https://www.thehummingbirdnest.org/",
       "category": "Child Development",
       "year": null,
-      "accent": "#74b996",
-      "shot_version": 1,
+      "accent": "#74b994",
+      "shot_version": 2,
       "shot": true
     },
     {
-      "id": "f37d21fa-0d36-4c01-abe0-24312b76cf9a",
+      "id": "9961468d-8b35-4edc-b446-b9df19c87265",
       "title": "The Social Club Kids",
       "url": "https://www.thesocialclubkids.com/",
       "category": "Kids Programs",
       "year": null,
-      "accent": "#97c680",
-      "shot_version": 1,
+      "accent": "#0f100e",
+      "shot_version": 2,
       "shot": true
     }
   ]

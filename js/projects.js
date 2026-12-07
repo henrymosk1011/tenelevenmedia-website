@@ -98,16 +98,15 @@ window.PROJECTS = [
     "accent": "#19a352"
   },
   {
-    "title": "The HummingBird Nest",
+    "title": "The Hummingbird Nest",
     "url": "https://www.thehummingbirdnest.org/",
     "category": "Child Development",
-    "accent": "#74b996",
-    "capture": "stitch"
+    "accent": "#74b994"
   },
   {
     "title": "The Social Club Kids",
     "url": "https://www.thesocialclubkids.com/",
     "category": "Kids Programs",
-    "accent": "#97c680"
+    "accent": "#0f100e"
   }
 ];
